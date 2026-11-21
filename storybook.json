@@ -108,6 +108,13 @@
       "default": false
     },
     {
+      "key": "login",
+      "label": "リモートがログイン待ち(needs login)",
+      "about": "マシン行をクリックで machine-login のポップアップ(モックでは何も開かない)",
+      "kind": "switch",
+      "default": false
+    },
+    {
       "key": "narrow",
       "label": "幅の狭いレール表示",
       "kind": "switch",

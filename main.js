@@ -55,7 +55,7 @@ export function tone(t, status) {
 
 // ---- Storybook のモック(storybook.json と一対一。構造を変えたら両方直す) ----
 // 本番データ関数(spaces など)は使わない。mock.js に分けない(CLAUDE.md 参照)。
-const DEFAULTS = { folders: "few", sessions: "some", mismatch: false, case: false, worktrees: true, parent: false, dup: false, closed: false, hover: false, remote: false, narrow: false };
+const DEFAULTS = { folders: "few", sessions: "some", mismatch: false, case: false, worktrees: true, parent: false, dup: false, closed: false, hover: false, remote: false, login: false, narrow: false };
 
 const MOCK = {
   home: "/mock/home",
@@ -483,16 +483,19 @@ export default class Spaces extends View {
       const connected = !m || machine?.state === "connected";
       const rebuilt = this.rebuilt(machine) || !!repair;
       const folded = this.folded.has(m);
+      const needsLogin = !!m && machine?.state === "needs_login";
       const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 2 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
         .cursor_pointer().hover(s => s.bg(t.hover))
+        .when(needsLogin, el => el.tooltip("Click to log in to this machine"))
         .on_click((_e, cx) => {
+          if (needsLogin) { openOverlay({ mod: "machine-login", kind: "dialog", width: 460, height: 190, modal: true, props: { machine: m } }); return; }
           folded ? this.folded.delete(m) : this.folded.add(m);
           localStorage.setItem("machines.folded", JSON.stringify([...this.folded]));
           cx.notify();
         })
         .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none())
         .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
-          .when(!connected && !rebuilt, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
+          .when(!connected && !rebuilt, el => el.child(div().flex_none().text_color(needsLogin ? t.blocked : t.dim).child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
             .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
@@ -696,8 +699,9 @@ export default class Spaces extends View {
     const section = (m, label, mine) => [
       h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 2 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
         .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none())
-        .when(!collapsed, el => el.child(div().flex_1().truncate().child(label)))
-        .child(div().size(6).rounded(3).flex_none().bg(t.ansi2)),
+        .when(!collapsed, el => el.child(div().flex_1().truncate().child(label))
+          .when(m && sb.login, el => el.child(div().flex_none().text_color(t.blocked).child("needs login"))))
+        .child(div().size(6).rounded(3).flex_none().bg(m && sb.login ? t.dim : t.ansi2)),
       ...(mine.length ? this.flat(mine, collapsed, draw) : [h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(8).items_center().rounded(7).text_size(12).text_color(t.dim).child(collapsed ? "+" : "New space there")]),
     ];
     const local = rows.filter((r) => !r.w.machine);
