@@ -201,7 +201,6 @@ export default class Spaces extends View {
     this.hoverKey = null; // the folder under the pointer (its sessions, worktrees and + show)
     this.wts = {}; // repo -> { at, list: [{ path, branch }] } from git worktree list
     this.wtBusy = new Set();
-    this.repos = {}; // machine|path -> { at, is } whether a space-less folder is a git repo
     this.openIds = new Set(); // node keys that have a space (their worktrees are rows already)
     this.mockWts = {};
     this.mockActive = null;
@@ -432,22 +431,6 @@ export default class Spaces extends View {
     });
   }
 
-  // Is this space-less folder a git repo? Asked when the pointer comes, cached for 60 s.
-  isRepo(node, cx) {
-    if (this.mock) return !node.kids.size;
-    const k = `${node.machine ?? ""}|${node.path}`;
-    const c = this.repos[k];
-    if (c && (c.busy || Date.now() - c.at < 60000)) return c.is;
-    this.repos[k] = { at: c?.at ?? 0, is: c?.is ?? false, busy: true };
-    cx.spawn(async (cx) => {
-      let is = false;
-      try { is = (await exec("git", ["--no-optional-locks", "rev-parse", "--git-dir"], { cwd: node.path, on: node.machine })).code === 0; } catch {}
-      this.repos[k] = { at: Date.now(), is };
-      cx.notify();
-    });
-    return this.repos[k].is;
-  }
-
   // Checkouts that are neither this folder nor already a space of their own.
   worktrees(node, g, first, wsp = []) {
     if (this.mock) return this.mockWts[first.id] ?? [];
@@ -599,8 +582,8 @@ export default class Spaces extends View {
         .tooltip("New Claude session here")
         .on_click((_e, cx) => { cx.stop_propagation(); if (!this.mock) run("tab.new", { space: first.id, folder: node.path, argv: ["claude"] }); })
         .child(svg("mods/workspace-chrome/plus.svg").size(12))))
-      // A git repo with no space yet: "+" makes its workspace.
-      .when(this.hoverKey === key && !first && (this.mock ? !node.kids.size : this.repos[`${node.machine ?? ""}|${node.path}`]?.is), (el) => el.child(div().id(`add-${key}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
+      // A folder with no space yet: "+" makes its workspace.
+      .when(this.hoverKey === key && !first, (el) => el.child(div().id(`add-${key}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
         .text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground))
         .tooltip("New workspace here")
         .on_click((_e, cx) => { cx.stop_propagation(); if (!this.mock) run("space.new", { folder: node.path, machine: node.machine ?? "" }); })
@@ -616,7 +599,6 @@ export default class Spaces extends View {
         if (hovered) {
           this.hoverKey = key;
           if (g && !this.mock) this.loadWts(node, g, cx);
-          if (!first) this.isRepo(node, cx);
         } else if (this.hoverKey === key) this.hoverKey = null;
         cx.notify();
       })
