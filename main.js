@@ -5,7 +5,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, home, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, watchFolder, window, layout } from "herdr";
+import { props, home, spaces, machines, panes, terminals, run, openOverlay, exec, hc, theme, shared, watchFolder, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -22,10 +22,24 @@ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
 // First tab first: the first pane there with a live folder, else where it was made.
+// A terminal's live folder: the foreground process's cwd (it follows a `cd`), else the
+// pane's own cwd (the one it started in). Not read while the mock is shown.
+let fgMock = false;
+let fgAt = 0;
+let fgMap = new Map();
+function foreground(terminal) {
+  if (fgMock || !terminal) return null;
+  if (Date.now() - fgAt > 300) {
+    fgAt = Date.now();
+    try { fgMap = new Map(terminals().map((t) => [t.address, t.foreground?.cwd || null])); } catch { fgMap = new Map(); }
+  }
+  return fgMap.get(terminal) ?? null;
+}
+const live = (p) => foreground(p.terminal) || p.cwd;
 function place(s, ps) {
   for (const c of s.tabs ?? []) {
-    const p = ps.find((x) => x.tab === c.id && x.cwd);
-    if (p) return p.cwd;
+    const p = ps.find((x) => x.tab === c.id && live(x));
+    if (p) return live(p);
   }
   return s.folder;
 }
@@ -690,6 +704,7 @@ export default class Spaces extends View {
     const sb = { ...DEFAULTS, ...values };
     const t = theme();
     this.mock = true;
+    fgMock = true;
     const collapsed = !!sb.narrow;
     const view = MOCK.data(sb);
     this.mockWts = view.wts;
@@ -720,6 +735,7 @@ export default class Spaces extends View {
   render() {
     if (storybook("spaces-tree")) return this.renderMock(storybook("spaces-tree"));
     this.mock = false;
+    fgMock = false;
     const t = theme();
     const collapsed = narrow();
     return this.frame(t, collapsed, this.grouped(t, collapsed));
